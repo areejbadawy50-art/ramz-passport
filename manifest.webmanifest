@@ -1,0 +1,16 @@
+{
+  "name": "رمز — RAMZ | Passport screening",
+  "short_name": "RAMZ",
+  "description": "Bilingual MRZ and printed-data (VIZ) verification for passport data pages, running entirely in your browser.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FAF4E8",
+  "theme_color": "#214F4C",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
