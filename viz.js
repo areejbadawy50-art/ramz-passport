@@ -121,6 +121,10 @@
       (p.lines || []).map((line, index) => ({...line, next: p.lines[index + 1]}))))
       .filter(l => l.text?.trim() && !/[<>]/.test(l.text));
     const isLabel = value => SPEC.some(([, , pattern]) => pattern.test(value));
+    // One OCR line often mixes a value with other text ("P E GY A00000058"),
+    // so a line that does not normalise as a whole is retried word by word.
+    const validRaw = (raw, type) => !!norm(raw, type) ||
+      (type === "name" && /^\p{Script=Arabic}+[\s\p{Script=Arabic}]*$/u.test(String(raw || "")));
     for (const l of lines) for (const [key,, pattern,type] of SPEC) {
       const lineText = l.text.trim(), m = pattern.exec(lineText);
       if (!m) continue;
@@ -129,7 +133,16 @@
       const inline = lineText.slice(m.index + m[0].length).replace(/^[\s:./–-]+/, "").trim();
       const prefix = lineText.slice(0, m.index).replace(/[\s:./–-]+$/, "").trim();
       const valid = (raw) => !!norm(raw, type) || (type === "name" && /^\p{Script=Arabic}+[\s\p{Script=Arabic}]*$/u.test(raw));
-      const inlineValid = !!inline && !isLabel(inline) && valid(inline);
+      const inlineWords = inline.split(/\s+/).filter(Boolean);
+      // A following value is only usable when the rest of the line is not
+      // another label ("Surname Given names", "Passport No. / رقم الجواز").
+      const inlineHasLabel = isLabel(inline) || inlineWords.some((w) => isLabel(w));
+      const inlineValid = !!inline && !inlineHasLabel && valid(inline);
+      // "Date Of Birth 20/01/1960 CAIRO" carries a value plus noise, so retry
+      // the single tokens of the inline text for value types that cannot be
+      // confused with names.
+      let inlineToken = "";
+      if (!inlineValid && type !== "name") inlineToken = inlineWords.find((w) => !isLabel(w) && valid(w)) || "";
       let prefixValid = !!prefix && !isLabel(prefix) && valid(prefix);
       // A preceding value is only trustworthy when it is not a mix of labels
       // such as "Surname Given names" in a bilingual header.
@@ -137,10 +150,11 @@
         const labelWords = prefix.split(/\s+/).filter((w) => isLabel(w));
         if (labelWords.length) prefixValid = false;
       }
-      if (m.index === 0 && inlineValid) add(key, inline, l.confidence ?? 0, type, l.bbox);
+      if (inlineValid) add(key, inline, l.confidence ?? 0, type, l.bbox);
+      else if (inlineToken) add(key, inlineToken, l.confidence ?? 0, type, l.bbox);
       const box = l.bbox;
       if (!box) {
-        if (!inlineValid && l.next && !isLabel(l.next.text)) add(key, l.next.text.trim(), l.next.confidence ?? 0, type, l.next.bbox);
+        if (!inlineValid && !inlineToken && l.next && !isLabel(l.next.text)) add(key, l.next.text.trim(), l.next.confidence ?? 0, type, l.next.bbox);
         continue;
       }
       const h = Math.max(8, box.y1 - box.y0);
@@ -163,8 +177,8 @@
           }
         }
       }
-      if (!inlineValid && prefixValid) add(key, prefix, l.confidence ?? 0, type, prefixBox);
-      if (inlineValid || prefixValid) continue;
+      if (!inlineValid && !inlineToken && prefixValid) add(key, prefix, l.confidence ?? 0, type, prefixBox);
+      if (inlineValid || inlineToken || prefixValid) continue;
 
       // Values on the same row, to the left or right of the label. Sparse-text
       // OCR often returns the label and its value as two separate lines with
@@ -181,8 +195,20 @@
         const left = b.x1 <= matchedBox.x0 + h * 0.2;
         if (!right && !left) continue;
         const raw = v.text.trim();
-        if (!valid(raw)) continue;
-        side.push({ raw, confidence: v.confidence ?? 0, box: b, right, dist: right ? b.x0 - matchedBox.x1 : matchedBox.x0 - b.x1 });
+        if (valid(raw)) {
+          side.push({ raw, confidence: v.confidence ?? 0, box: b, right, dist: right ? b.x0 - matchedBox.x1 : matchedBox.x0 - b.x1 });
+          continue;
+        }
+        // Bilingual rows glue a value to the neighbouring language; keep the
+        // words that stand on their own as a value.
+        for (const w of (v.words || [])) {
+          if (!w.text || !w.bbox || !valid(w.text.trim())) continue;
+          const wb = w.bbox;
+          const wr = wb.x0 >= matchedBox.x1 - h * 0.2, wl = wb.x1 <= matchedBox.x0 + h * 0.2;
+          if (!wr && !wl) continue;
+          side.push({ raw: w.text.trim(), confidence: w.confidence ?? 0, box: wb, right: wr,
+            dist: wr ? wb.x0 - matchedBox.x1 : matchedBox.x0 - wb.x1 });
+        }
       }
       if (side.length) {
         side.sort((a, b) => a.dist - b.dist);
@@ -215,8 +241,19 @@
           const rest = lines.filter(z => z !== v && z.bbox && z.bbox.x0 > b.x0 && Math.abs(z.bbox.y0 - b.y0) < h * 0.5 && z.bbox.x0 - b.x1 < h * 4 && norm(z.text.trim(),type)).sort((q,w)=>q.bbox.x0-w.bbox.x0);
           if (rest.length) { raw += " " + rest[0].text.trim(); confidence = Math.min(confidence, rest[0].confidence ?? 0); }
         }
-        if (!norm(raw,type) && !(type === "name" && /^\p{Script=Arabic}+[\s\p{Script=Arabic}]*$/u.test(raw))) return [];
-        return [{raw, confidence, rank: dx + dy * 0.4, box: b}];
+        if (validRaw(raw, type)) return [{raw, confidence, rank: dx + dy * 0.4, box: b}];
+        // Same fallback as above, for values printed under a label and mixed
+        // with other text on that OCR line.
+        const out = [];
+        for (const w of (v.words || [])) {
+          if (!w.text || !w.bbox) continue;
+          const t = w.text.trim();
+          if (!validRaw(t, type)) continue;
+          const wdx = Math.min(Math.abs(w.bbox.x0 - matchedBox.x0), Math.abs(w.bbox.x1 - matchedBox.x1));
+          if (wdx > h * 5) continue;
+          out.push({ raw: t, confidence: w.confidence ?? 0, rank: wdx + dy * 0.4 + h * 0.15, box: w.bbox });
+        }
+        return out;
       }).sort((x,y)=>x.rank-y.rank);
       if (nearby.length && (!nearby[1] || nearby[1].rank - nearby[0].rank > h * 0.55))
         add(key, nearby[0].raw, nearby[0].confidence, type, nearby[0].box);
