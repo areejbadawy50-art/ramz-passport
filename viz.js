@@ -268,6 +268,9 @@
         else { status = "different"; diff = charDiff(left, right); }
       } else if (scriptName) status = "review";
       return { key, label, status, viz: viz?.raw || "", mrz, confidence: viz?.confidence ?? null, diff,
+        // Which side is missing, so the report can say why a field is
+        // unverified instead of showing a bare dash.
+        vizMissing: !left, mrzMissing: !right,
         vizWeak: status === "different" && (viz?.confidence ?? 100) < 70,
         mrzUncertain: status === "different" && mrzWeak(key) };
     });

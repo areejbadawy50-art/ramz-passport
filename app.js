@@ -23,7 +23,7 @@
       "drop.camera": "صوّر بالكاميرا",
       "drop.choose": "اختار صورة جاهزة",
       "viz.langLabel": "لغة البيانات المطبوعة:",
-      "viz.langHint": "اختار اللغة قبل اختيار الصورة. لو جواز ثنائي اللغة جرّب English أولًا.",
+      "viz.langHint": "اختار لغة البيانات المطبوعة في الصفحة نفسها. الجوازات المصرية والعربية: «العربية + English».",
       "samples.title": "عينات جاهزة للتجربة",
       "samples.hint": "اختار عينة سليمة أو عينة متلاعب فيها وشوف التقرير. العينات بتتولّد عشوائياً بأرقام تحقق صحيحة.",
       "samples.new": "عينات جديدة",
@@ -95,6 +95,13 @@
       "viz.diff": "الفرق في الخانة {pos}: {a} ≠ {b}",
       "viz.mrzUncertain": "قراءة الـ MRZ غير مؤكدة — راجع يدويًا",
       "viz.vizWeak": "قراءة البيانات المطبوعة غير مؤكدة — راجع يدويًا",
+      "viz.whyMrz": "الـ MRZ مش مقروء في الحقل ده",
+      "viz.whyViz": "البيانات المطبوعة مش مقروءة في الحقل ده",
+      "viz.whyBoth": "مفيش قراءة من الطرفين",
+      "viz.tipTitle": "ليه «غير قادر على التحقق»؟",
+      "viz.tipBody": "بعض الحقول ({n}) مفيش فيها قراءة من ناحية واحدة على الأقل، فمفيش حاجة نقارن بيها — وده مش معناه تزوير. لو الصفحة فيها بيانات عربية اختاري «العربية + English» في لغة البيانات المطبوعة، ولو القيم بعيدة عن عناوينها صوّر الصفحة كاملة من غير قطع.",
+      "viz.reread": "إعادة قراءة الطباعة باللغة المختارة",
+      "viz.rereading": "بقرا الطباعة تاني…",
       "gender.M": "ذكر",
       "gender.F": "أنثى",
       "gender.<": "غير محدد",
@@ -121,7 +128,7 @@
       "drop.camera": "Take a photo",
       "drop.choose": "Choose an image",
       "viz.langLabel": "Printed data language:",
-      "viz.langHint": "Choose the language before selecting the image. For bilingual passports, try English first.",
+      "viz.langHint": "Pick the language printed on the data page itself. Arabic passports: \"العربية + English\".",
       "samples.title": "Ready-made samples",
       "samples.hint": "Pick a clean or a tampered sample and see the report. Samples are randomly generated with valid check digits.",
       "samples.new": "New samples",
@@ -192,7 +199,14 @@
       "viz.legend.unread": "Unverified",
       "viz.diff": "Differs at position {pos}: {a} ≠ {b}",
       "viz.mrzUncertain": "The MRZ reading was uncertain — verify manually",
-      "viz.vizWeak": "The printed value was read with low confidence — verify manually",
+      "viz.vizWeak": "The printed value was read with low confidence - verify manually",
+      "viz.whyMrz": "The MRZ was not read for this field",
+      "viz.whyViz": "The printed value was not read for this field",
+      "viz.whyBoth": "Neither side could be read",
+      "viz.tipTitle": "Why \"Unable to verify\"?",
+      "viz.tipBody": "{n} field(s) have no reading on at least one side, so there is nothing to compare - this is not a sign of forgery. If the page has Arabic data, choose \"العربية + English\" as the printed-data language; if values sit far from their labels, capture the whole page uncropped.",
+      "viz.reread": "Re-read printed data in the selected language",
+      "viz.rereading": "Re-reading printed data…",
       "gender.M": "Male",
       "gender.F": "Female",
       "gender.<": "Unspecified",
@@ -257,6 +271,8 @@
   let imageJob = 0;
   let pendingFile = null;
   let lastImageFile = null;
+  let lastOcrImg = null;
+  let lastVizBand = null;
   let readingImage = false;
   let hintData = null;
   let currentSamples = [];
@@ -569,8 +585,7 @@
   }
 
   function renderViz(rows) {
-    if (source !== "image") return "";
-    if (!rows || !rows.length) {
+    if (source !== "image") return "";    if (!rows || !rows.length) {
       return `<div class="card"><h2>${esc(t("report.viz"))}</h2><p class="muted" style="font-size:12.5px;margin:0">${esc(t("report.vizNone"))}</p></div>`;
     }
     const boxes = vizBoxes || {};
@@ -603,6 +618,9 @@
         ? `<small class="viz-diff" dir="auto">${esc(t("viz.mrzUncertain"))}</small>`
         : x.status === "different" && x.vizWeak
           ? `<small class="viz-diff" dir="auto">${esc(t("viz.vizWeak"))}</small>` : "";
+      const why = st === "unread"
+        ? `<small class="viz-why" dir="auto">${esc(t(x.vizMissing && x.mrzMissing ? "viz.whyBoth"
+          : x.mrzMissing ? "viz.whyMrz" : "viz.whyViz"))}</small>` : "";
       const mrzShown = x.key === "sex" && lang === "en"
         ? (/^(M|MALE|ذكر|رجل)$/.test(x.mrz) ? "M" : /^(F|FEMALE|أنثى|انثى|امرأة|مرأة)$/.test(x.mrz) ? "F" : x.mrz)
         : x.mrz;
@@ -610,9 +628,21 @@
         <th>${pin ? `<span class="pin ${st}">${pin}</span>` : ""}${esc(vizLabel(x.key))}</th>
         <td dir="auto">${esc(x.viz || "—")}${x.derivedFromFullName ? ` <small class="muted">${esc(t("report.derived"))}</small>` : ""}${d}</td>
         <td dir="auto">${esc(mrzShown || "—")}${un}</td>
-        <td class="st-${st}">${esc(t("viz.status." + st))}</td>
+        <td class="st-${st}">${esc(t("viz.status." + st))}${why}</td>
       </tr>`;
     }).join("");
+
+    // "Unable to verify" needs a reason and a way forward: tell the user which
+    // side was not read, and let them re-read the printed zone in another
+    // language without redoing the MRZ reading.
+    const unread = rows.filter((r) => (r.status || "unread") === "unread");
+    const tip = unread.length
+      ? `<div class="viz-tip">
+          <b>${esc(t("viz.tipTitle"))}</b>
+          <p>${esc(t("viz.tipBody").replace("{n}", String(unread.length)))}</p>
+          ${lastOcrImg ? `<button type="button" class="btn outline" id="reread-viz">${esc(t("viz.reread"))}</button>` : ""}
+        </div>`
+      : "";
 
     return `<div class="card">
       <h2>${esc(t("report.viz"))}</h2>
@@ -620,6 +650,7 @@
       ${frame}
       <table><thead><tr><th></th><th>${esc(lang === "ar" ? "المطبوع" : "Printed")}</th><th>MRZ</th><th>${esc(lang === "ar" ? "المقارنة" : "Comparison")}</th></tr></thead>
       <tbody>${body}</tbody></table>
+      ${tip}
       <div class="viz-legend">
         <i></i>${esc(t("viz.legend.match"))} &nbsp; <i class="different"></i>${esc(t("viz.legend.different"))}
         &nbsp; <i class="review"></i>${esc(t("viz.legend.review"))} &nbsp; <i class="unread"></i>${esc(t("viz.legend.unread"))}
@@ -674,6 +705,8 @@
   <p class="disc">${esc(lang === "en" ? "The result is a suspicion indicator based on MRZ screening, not a final legal verdict." : r.disclaimer)}</p>`;
 
     $("#prt").onclick = () => window.print();
+    const reread = $("#reread-viz");
+    if (reread) reread.onclick = () => rerunViz(reread);
     $("#dl").onclick = () => {
       const out = { ...r, ui_language: lang, generated_at: new Date().toISOString() };
       const a = document.createElement("a");
@@ -709,6 +742,10 @@
   }
 
   document.querySelector('[data-tab="image"]').addEventListener("click", () => window.MRZOCR.getWorker("mrz").catch(() => {}), { once: true });
+  // Changing the printed-data language after a reading re-reads only that zone.
+  $("#viz-language").addEventListener("change", () => {
+    if (lastOcrImg && lastReport) rerunViz();
+  });
 
   async function handleFile(file) {
     if (!file || !/^image\//.test(file.type)) return;
@@ -734,6 +771,8 @@
       const r = await window.MRZOCR.read(ocrImg, { onStatus: setStatus });
       if (job !== imageJob) return;
       if (!r) { setStatus(t("ocr.noMrz"), true); return; }
+      lastOcrImg = ocrImg;
+      lastVizBand = r.vizBand || null;
       setStatus(t("ocr.viz"));
       const readings = await window.MRZOCR.readVIZ(ocrImg, r.vizBand, $("#viz-language").value, setStatus)
         .catch(() => ({ values: {}, boxes: {} }));
@@ -757,6 +796,26 @@
       const next = pendingFile;
       pendingFile = null;
       if (next) handleFile(next);
+    }
+  }
+
+  // Read only the printed zone again with the currently selected language. The
+  // MRZ lines, the score and the image stay untouched, so switching the printed
+  // language is a few seconds instead of a full re-read.
+  async function rerunViz(btn) {
+    if (!lastOcrImg || readingImage) return;
+    const prev = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = t("viz.rereading"); }
+    try {
+      setStatus(t("ocr.viz"));
+      const readings = await window.MRZOCR.readVIZ(lastOcrImg, lastVizBand, $("#viz-language").value, setStatus);
+      vizReadings = readings.values || {};
+      vizBoxes = readings.boxes || {};
+      setStatus(t("ocr.done"));
+      runCheck();
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = prev; }
+      ocrFailed(err);
     }
   }
 

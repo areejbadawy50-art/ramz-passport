@@ -14,7 +14,7 @@
 /* After a new release, drop any older service-worker cache once, then reload
    with fresh files. Without this a stale cache can keep breaking image reading. */
 (function () {
-  var BUILD = "ramz-20261212-7";
+  var BUILD = "ramz-20261212-8";
   var KEY = "ramz-build";
   try { if (localStorage.getItem(KEY) === BUILD) return; } catch (_) { return; }
   try { localStorage.setItem(KEY, BUILD); } catch (_) {}
@@ -31,7 +31,7 @@
   })();
 })();
 </script>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header class="top">
@@ -110,7 +110,7 @@
         <option value="spa">Español + English</option>
         <option value="deu">Deutsch + English</option>
       </select>
-      <span data-i18n="viz.langHint">اختار اللغة قبل اختيار الصورة. لو جواز ثنائي اللغة جرّب English أولًا.</span>
+      <span data-i18n="viz.langHint">اختار لغة البيانات المطبوعة في الصفحة نفسها. الجوازات المصرية والعربية: «العربية + English».</span>
     </div>
 
     <div id="imgbox" class="imgbox hidden"><img id="preview" alt="Passport page"></div>
@@ -151,10 +151,10 @@
   <span data-i18n="footer.disclaimer">النتيجة مؤشر اشتباه مش حكم قانوني</span>
 </footer>
 
-<script src="engine.js?v=7"></script>
-<script src="viz.js?v=7"></script>
-<script src="ocr.js?v=7"></script>
-<script src="app.js?v=7"></script>
-<script src="pwa.js?v=7"></script>
+<script src="engine.js?v=8"></script>
+<script src="viz.js?v=8"></script>
+<script src="ocr.js?v=8"></script>
+<script src="app.js?v=8"></script>
+<script src="pwa.js?v=8"></script>
 </body>
 </html>

@@ -566,6 +566,18 @@ td[dir="auto"] { unicode-bidi: plaintext; }
 .st-review { color: var(--amber-deep); font-weight: 700; }
 .st-unread { color: var(--muted); }
 .viz-diff { display: block; margin-top: 2px; font-size: 11px; color: var(--rose-deep); font-weight: 600; }
+.viz-why { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; opacity: .85; }
+.viz-tip {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sage-soft);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.viz-tip b { display: block; margin-bottom: 2px; }
+.viz-tip p { margin: 0 0 6px; }
+.viz-tip .btn { padding: 6px 12px; font-size: 12px; }
 .viz-legend { font-size: 11px; color: var(--muted); margin: 4px 0 10px; line-height: 1.7; }
 .viz-legend i {
   display: inline-block;
