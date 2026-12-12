@@ -14,7 +14,7 @@
 /* After a new release, drop any older service-worker cache once, then reload
    with fresh files. Without this a stale cache can keep breaking image reading. */
 (function () {
-  var BUILD = "ramz-20261212-9";
+  var BUILD = "ramz-20261212-10";
   var KEY = "ramz-build";
   try { if (localStorage.getItem(KEY) === BUILD) return; } catch (_) { return; }
   try { localStorage.setItem(KEY, BUILD); } catch (_) {}
@@ -31,7 +31,7 @@
   })();
 })();
 </script>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <header class="top">
@@ -151,10 +151,10 @@
   <span data-i18n="footer.disclaimer">النتيجة مؤشر اشتباه مش حكم قانوني</span>
 </footer>
 
-<script src="engine.js?v=9"></script>
-<script src="viz.js?v=9"></script>
-<script src="ocr.js?v=9"></script>
-<script src="app.js?v=9"></script>
-<script src="pwa.js?v=9"></script>
+<script src="engine.js?v=10"></script>
+<script src="viz.js?v=10"></script>
+<script src="ocr.js?v=10"></script>
+<script src="app.js?v=10"></script>
+<script src="pwa.js?v=10"></script>
 </body>
 </html>

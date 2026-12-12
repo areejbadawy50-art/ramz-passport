@@ -1,14 +1,14 @@
 "use strict";
 /* RAMZ offline cache. Bump VERSION whenever the app files change. */
-const VERSION = "ramz-20261212-9";
+const VERSION = "ramz-20261212-10";
 const PREFIX = "ramz-offline-";
 const CACHE = PREFIX + VERSION;
 const SCOPE = self.registration.scope;
 const url = (path) => new URL(path, SCOPE).href;
 
 const SHELL = [
-  "./", "index.html", "style.css?v=9", "engine.js?v=9", "viz.js?v=9", "ocr.js?v=9",
-  "app.js?v=9", "pwa.js?v=9", "eval_results.json", "manifest.webmanifest",
+  "./", "index.html", "style.css?v=10", "engine.js?v=10", "viz.js?v=10", "ocr.js?v=10",
+  "app.js?v=10", "pwa.js?v=10", "eval_results.json", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
   "icons/favicon-32.png", "icons/ramz.svg",
   "fonts/MontserratArabic-Regular.ttf", "fonts/MontserratArabic-Bold.ttf", "fonts/ElMessiri-Regular.ttf",

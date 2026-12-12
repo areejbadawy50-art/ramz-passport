@@ -4,11 +4,11 @@
     ["passport_no", "رقم الجواز", /(?:passport|document)\s*(?:no\.?|number|n[°º])|رقم\s*(?:جواز\s*السفر|الجواز)|(?:n[°ºo]|num[eé]ro)\s*(?:du|de)?\s*passeport|passeport\s*(?:n[°ºo]|num[eé]ro)|n(?:[úu]mero|[°ºo])\s*(?:de\s*)?pasaporte|passnummer|reisepassnummer/iu, "number"],
     ["surname", "اسم العائلة", /\b(?:surname|family\s*name|last\s*name|apellidos?|(?:familien|nach)name|nom)\b|(?:اسم\s*العائلة|اللقب|الشهرة)/iu, "name"],
     ["given_names", "الأسماء الأولى", /\b(?:given\s*names?|first\s*names?|forenames?|pr[eé]noms?|nombres?|vornamen?)\b|(?:الأسماء(?:\s*الأولى)?|الاسم(?:\s*الأول)?|الاسم\s*الشخصي)/iu, "name"],
-    ["full_name", "الاسم الكامل", /\b(?:full\s*(?:name|nes)|nom\s*complet|nombre\s*completo)\b|الاسم\s*الكامل/iu, "name"],
+    ["full_name", "الاسم الكامل", /\b(?:full\s*(?:name|nes)|nom\s*complet|nombre\s*completo)\b|\bfull\b|الاسم\s*الكامل/iu, "name"],
     ["dob", "تاريخ الميلاد", /\b(?:date\s*of\s*birth|birth\s*date|date\s*de\s*naissance|fecha\s*de\s*nacimiento|geburtsdatum)\b|تاريخ\s*(?:الميلاد|الولادة)/iu, "date"],
     ["expiry", "تاريخ الانتهاء", /\b(?:date\s*of\s*expir[yea](?:tion)?|expir(?:y|ation)\s*date|valid\s*until|date\s*d['’ ]\s*expiration|fecha\s*de\s*(?:caducidad|vencimiento)|g[üu]ltig\s*bis|ablaufdatum)\b|تاريخ\s*(?:الا?نتهاء|انتهاء\s*الصلاحية)/iu, "date"],
     ["sex", "الجنس", /\b(?:sex|gender|sexe|sexo|geschlecht)\b|الجنس(?!ية)/iu, "sex"],
-    ["nationality", "الجنسية", /\bnationality\b|citizenship|nationalit[eé]|nacionalidad|staatsangeh[oö]rigkeit|الجنسية/iu, "nation"],
+    ["nationality", "الجنسية", /\bnationalit|citizenship|nacionalidad|staatsangeh[oö]rigkeit|الجنسية/iu, "nation"],
   ];
   const MONTHS = {
     JAN:1, FEB:2, MAR:3, APR:4, MAY:5, JUN:6, JUL:7, AUG:8, SEP:9, SEPT:9, OCT:10, NOV:11, DEC:12,
@@ -58,16 +58,49 @@
     if (["X", "<", "UNSPECIFIED", "غير محدد"].includes(s)) return "X";
     return null;
   }
+  function editDistance(a, b) {
+    if (a === b) return 0;
+    if (Math.abs(a.length - b.length) > 1) return 2;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const row = [i];
+      for (let j = 1; j <= b.length; j++) {
+        row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      if (Math.min(...row) > 1) return 2;
+      prev = row;
+    }
+    return prev[b.length];
+  }
   function normNation(value) {
     const s = String(value || "").replace(/[\u200b-\u200f\u061c\u2060\ufeff]/g, "").trim().toUpperCase();
+    const en = G.RAMZ_COUNTRY_EN || {};
+    const known = Object.keys(en).length > 0;
     const code = foldLatin(s).replace(/ /g, "");
-    if (/^[A-Z]{3}$/.test(code)) return code === "D" ? "DEU" : code;
+    // Any three letters used to pass as a country code, so a stray OCR token
+    // such as "YAR" became a fake nationality. Only accept known codes.
+    if (/^[A-Z]{3}$/.test(code)) {
+      if (!known || en[code]) return code === "D" ? "DEU" : code;
+      return null;
+    }
     const key = foldLatin(s);
     if (NATION_ALIAS[key]) return NATION_ALIAS[key];
-    const en = G.RAMZ_COUNTRY_EN || {};
     for (const [c, name] of Object.entries(en)) if (foldLatin(String(name).toUpperCase()) === key) return c === "D" ? "DEU" : c;
     const ar = foldArabic(String(value || ""));
     if (AR_NATIONS[ar]) return AR_NATIONS[ar];
+    // OCR drops or swaps one letter of a nationality ("EGYPTIA", "EEYPTIAN"),
+    // so accept a one-letter miss when it lands on exactly one known name.
+    if (key.length >= 5) {
+      const hits = new Set();
+      for (const [name, nation] of Object.entries(NATION_ALIAS)) {
+        if (Math.abs(name.length - key.length) <= 1 && editDistance(name, key) <= 1) hits.add(nation);
+      }
+      for (const [nation, name] of Object.entries(en)) {
+        const folded = foldLatin(String(name).toUpperCase());
+        if (folded && Math.abs(folded.length - key.length) <= 1 && editDistance(folded, key) <= 1) hits.add(nation === "D" ? "DEU" : nation);
+      }
+      if (hits.size === 1) return [...hits][0];
+    }
     return null;
   }
   function monthOf(token) { return MONTHS[token] || MONTHS[token.replace(/^ال/, "")] || 0; }
@@ -93,7 +126,13 @@
     if (type === "sex") return normSex(s);
     if (type === "nation") return normNation(value);
     const c = cleanDate(s);
-    let a = c.match(/^(\d{4})[\s./-]+(\d{1,2})[\s./-]+(\d{1,2})$/);
+    // OCR often drops the separators of a printed date ("20/01/1960" becomes
+    // "20011960"), so an eight-digit value is read as DDMMYYYY then YYYYMMDD.
+    let a = c.match(/^(\d{2})(\d{2})(\d{4})$/);
+    if (a) return iso(a[3], a[2], a[1]);
+    a = c.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (a) return iso(a[1], a[2], a[3]);
+    a = c.match(/^(\d{4})[\s./-]+(\d{1,2})[\s./-]+(\d{1,2})$/);
     if (a) return iso(a[1], a[2], a[3]);
     a = c.match(/^(\d{1,2})[\s./-]+([A-Z\u0600-\u06FF]{3,12})[\s./-]+(\d{4})$/);
     if (a && monthOf(a[2])) return iso(a[3], monthOf(a[2]), a[1]);
@@ -120,7 +159,14 @@
     const lines = (data?.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p =>
       (p.lines || []).map((line, index) => ({...line, next: p.lines[index + 1]}))))
       .filter(l => l.text?.trim() && !/[<>]/.test(l.text));
-    const isLabel = value => SPEC.some(([, , pattern]) => pattern.test(value));
+    const isLabel = value => {
+      if (SPEC.some(([, , pattern]) => pattern.test(value))) return true;
+      // Neighbouring headers that are not values ("Place Of Birth", "Issuing
+      // Office"), which otherwise read like a valid name. OCR may also clip a
+      // leading letter ("ate Of Birth"), so compare the letters only.
+      const flat = String(value || "").toLowerCase().replace(/[^a-z\u0600-\u06FF]/g, "");
+      return /(?:dateofbirth|placeofbirth|dateofissue|dateofexpir|issuingoffice|placeofissue|authority|profession)/.test(flat);
+    };
     // One OCR line often mixes a value with other text ("P E GY A00000058"),
     // so a line that does not normalise as a whole is retried word by word.
     const validRaw = (raw, type) => !!norm(raw, type) ||
@@ -137,7 +183,11 @@
       // A following value is only usable when the rest of the line is not
       // another label ("Surname Given names", "Passport No. / رقم الجواز").
       const inlineHasLabel = isLabel(inline) || inlineWords.some((w) => isLabel(w));
-      const inlineValid = !!inline && !inlineHasLabel && valid(inline);
+      // "Full Nees"/"Full Neme" is the label "Full Name" misread, not a value.
+      // A real full name is either a single long word or two or more words.
+      const labelTail = type === "name" && /^(?:nees?|nam(?:e|es)?|nme)$/i.test(inline);
+      const shortForFull = key === "full_name" && inline.length < 6 && inlineWords.length < 2;
+      const inlineValid = !!inline && !inlineHasLabel && !labelTail && !shortForFull && valid(inline);
       // "Date Of Birth 20/01/1960 CAIRO" carries a value plus noise, so retry
       // the single tokens of the inline text for value types that cannot be
       // confused with names.
@@ -232,8 +282,11 @@
 
       const nearby = lines.flatMap(v => {
         if (v === l || !v.bbox || isLabel(v.text)) return [];
-        const b = v.bbox, dy = b.y0 - box.y0;
-        if (dy < h * 0.35 || dy > h * 3.2) return [];
+        const b = v.bbox;
+        // A value may start at the very top of the label row (its line box
+        // often merges with the label's), so compare vertical centres.
+        const dy = (b.y0 + b.y1) / 2 - (box.y0 + box.y1) / 2;
+        if (dy < h * 0.25 || dy > h * 3.2) return [];
         const dx = Math.min(Math.abs(b.x0 - matchedBox.x0), Math.abs(b.x1 - matchedBox.x1));
         if (dx > h * 3.5) return [];
         let raw = v.text.trim(), confidence = v.confidence ?? 0;
@@ -257,6 +310,28 @@
       }).sort((x,y)=>x.rank-y.rank);
       if (nearby.length && (!nearby[1] || nearby[1].rank - nearby[0].rank > h * 0.55))
         add(key, nearby[0].raw, nearby[0].confidence, type, nearby[0].box);
+    }
+    // OCR sometimes glues the label and the date into a single word
+    // ("DOFB20011960CAIRO"), so no label pattern matches the line. When a date
+    // field has no reading, look for a date-shaped token on a line that still
+    // carries a date-label hint.
+    const DATE_HINT = {
+      // "Date Of Birth" sometimes survives OCR as "DOFB", with no DOB inside.
+      dob: /DOB|DOF|OFB|BIRTH|BIRT|NAISS|NACIM|GEBURT|الميلاد|الولادة/iu,
+      expiry: /EXPIR|VALID|CADUC|VENZ|ABLAUF|انتهاء|صلاحية/iu,
+    };
+    const dateTokens = (text) => String(text || "").match(
+      /\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{8}|\d{1,2}\s+[A-Z]{3,9}\s+\d{4}/g) || [];
+    for (const key of ["dob", "expiry"]) {
+      if (candidates[key]?.length) continue;
+      for (const l of lines) {
+        const text = l.text.trim();
+        if (!DATE_HINT[key].test(text)) continue;
+        const token = dateTokens(text).find((t) => norm(t, "date"));
+        if (!token) continue;
+        add(key, token, l.confidence ?? 0, "date", l.bbox);
+        break;
+      }
     }
     return combine(candidates, true);
   }
